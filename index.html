@@ -1,0 +1,1265 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Universe</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --glow: #7ff7ff;
+      --glow-soft: rgba(127, 247, 255, 0.24);
+      --ink: #f9f1d8;
+      --panel: rgba(4, 11, 22, 0.44);
+      --atm-a: rgba(36, 71, 114, 0.18);
+      --atm-b: rgba(131, 87, 41, 0.12);
+      --atm-c: rgba(13, 19, 39, 0.76);
+      --atm-d: rgba(2, 3, 5, 1);
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 22%, var(--atm-a), transparent 22rem),
+        radial-gradient(circle at 76% 28%, var(--atm-b), transparent 28rem),
+        radial-gradient(ellipse at 50% 72%, var(--atm-c), transparent 36rem),
+        linear-gradient(135deg, var(--atm-d), #020305 58%, #000 100%),
+        #020305;
+      color: var(--ink);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      transition: background 700ms ease;
+    }
+
+    body::before {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      content: "";
+      pointer-events: none;
+      background:
+        linear-gradient(rgba(255, 255, 255, 0.018) 50%, rgba(0, 0, 0, 0.09) 50%),
+        radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.5) 100%);
+      background-size: 100% 3px, 100% 100%;
+      mix-blend-mode: screen;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+    }
+
+    #input-video {
+      display: none;
+    }
+
+    .intro {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(38, 71, 116, 0.3), rgba(2, 3, 5, 0.2) 38%, rgba(2, 3, 5, 0.82) 100%);
+      transition: opacity 700ms ease, visibility 700ms ease;
+    }
+
+    .intro.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .intro-title {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Bodoni 72", "Bodoni 72 Smallcaps", Didot, "Times New Roman", serif;
+      font-size: clamp(46px, 10vw, 132px);
+      font-weight: 400;
+      letter-spacing: 0;
+      line-height: 0.92;
+      text-align: center;
+      text-transform: uppercase;
+      text-shadow:
+        0 0 1px #fff7ce,
+        0 0 22px rgba(221, 166, 88, 0.48),
+        0 0 60px rgba(110, 225, 255, 0.24);
+      animation: titleDrift 4s ease-in-out infinite alternate;
+    }
+
+    .intro-button {
+      position: absolute;
+      left: 50%;
+      bottom: max(34px, 8vh);
+      width: 58px;
+      height: 58px;
+      border: 1px solid rgba(249, 241, 216, 0.52);
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, rgba(249, 241, 216, 0.9) 0 5px, transparent 6px),
+        radial-gradient(circle, rgba(127, 247, 255, 0.2), rgba(0, 0, 0, 0.16));
+      box-shadow:
+        0 0 0 10px rgba(249, 241, 216, 0.04),
+        0 0 28px rgba(127, 247, 255, 0.36);
+      transform: translateX(-50%);
+      cursor: pointer;
+    }
+
+    .intro-button::before,
+    .intro-button::after {
+      position: absolute;
+      inset: 13px;
+      content: "";
+      border: 1px solid rgba(249, 241, 216, 0.4);
+      border-radius: 50%;
+    }
+
+    .intro-button::after {
+      inset: 22px 8px;
+      transform: rotate(-18deg);
+    }
+
+    .controls {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 3;
+      display: grid;
+      gap: 10px;
+      opacity: 1;
+      transition: opacity 500ms ease;
+    }
+
+    .controls[hidden] {
+      display: none;
+    }
+
+    .exhibit-label {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      z-index: 3;
+      color: rgba(249, 241, 216, 0.9);
+      font-family: "Bodoni 72", Didot, "Times New Roman", serif;
+      font-size: clamp(34px, 9vw, 132px);
+      font-weight: 400;
+      letter-spacing: 0;
+      line-height: 0.9;
+      text-transform: uppercase;
+      text-shadow:
+        0 0 1px rgba(255, 246, 207, 0.94),
+        0 0 34px var(--glow-soft),
+        0 0 72px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.92);
+      transition: opacity 700ms ease, transform 700ms ease;
+    }
+
+    .exhibit-label[hidden] {
+      display: none;
+    }
+
+    .exhibit-label.is-visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .dock {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 8px;
+      border: 1px solid rgba(249, 241, 216, 0.15);
+      border-radius: 999px;
+      background: var(--panel);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.34);
+      backdrop-filter: blur(12px);
+    }
+
+    .icon-button,
+    .swatch {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 1px solid rgba(249, 241, 216, 0.18);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+      transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+    }
+
+    .icon-button:hover,
+    .swatch:hover,
+    .icon-button.is-active,
+    .swatch.is-active {
+      border-color: rgba(249, 241, 216, 0.78);
+      box-shadow: 0 0 22px var(--glow-soft);
+      transform: translateY(-1px);
+    }
+
+    .planet-icon {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--a), var(--b));
+      box-shadow: inset -6px -7px 10px rgba(0, 0, 0, 0.34), 0 0 14px color-mix(in srgb, var(--b), transparent 45%);
+    }
+
+    .planet-icon.has-ring::after {
+      position: absolute;
+      top: 7px;
+      left: -8px;
+      width: 36px;
+      height: 7px;
+      content: "";
+      border: 2px solid color-mix(in srgb, var(--b), white 25%);
+      border-top-color: transparent;
+      border-radius: 50%;
+      transform: rotate(-18deg);
+    }
+
+    .swatch {
+      background:
+        radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.72), transparent 0.28rem),
+        linear-gradient(135deg, var(--a), var(--b));
+    }
+
+    @keyframes titleDrift {
+      from {
+        transform: translateY(-4px);
+      }
+      to {
+        transform: translateY(7px);
+      }
+    }
+
+    @media (max-width: 620px) {
+      .controls {
+        right: 10px;
+        bottom: 10px;
+        left: 10px;
+      }
+
+      .dock {
+        justify-content: center;
+      }
+
+      .icon-button,
+      .swatch {
+        width: 34px;
+        height: 34px;
+      }
+
+      .exhibit-label {
+        font-size: clamp(34px, 13vw, 86px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="intro" id="intro" role="button" tabindex="0" aria-label="Start">
+    <h1 class="intro-title">Welcome<br>to the universe</h1>
+    <button class="intro-button" id="start-button" type="button" aria-label="Start"></button>
+  </div>
+
+  <div class="controls" id="controls" hidden>
+    <div class="dock" aria-label="Planets">
+      <button class="icon-button is-active" type="button" data-planet="you" aria-label="YOU">
+        <span class="planet-icon has-ring" style="--a:#fff4c2;--b:#7ff7ff"></span>
+      </button>
+      <button class="icon-button" type="button" data-planet="vinter" aria-label="VINTER">
+        <span class="planet-icon has-ring" style="--a:#ff4fd8;--b:#3dfff2"></span>
+      </button>
+      <button class="icon-button" type="button" data-planet="saturn" aria-label="Aurelion">
+        <span class="planet-icon has-ring" style="--a:#124cff;--b:#3dfcff"></span>
+      </button>
+      <button class="icon-button" type="button" data-planet="mars" aria-label="Vermyra">
+        <span class="planet-icon" style="--a:#6c1d12;--b:#ff8152"></span>
+      </button>
+      <button class="icon-button" type="button" data-planet="neptune" aria-label="Neravia">
+        <span class="planet-icon has-ring" style="--a:#233adf;--b:#38b7ff"></span>
+      </button>
+      <button class="icon-button" type="button" data-planet="venus" aria-label="Solenne">
+        <span class="planet-icon" style="--a:#8e5c23;--b:#ffe09a"></span>
+      </button>
+    </div>
+    <div class="dock" aria-label="Colors">
+      <button class="swatch is-active" type="button" data-color="aurora" style="--a:#0088ff;--b:#00ffff" aria-label="Aurora"></button>
+      <button class="swatch" type="button" data-color="imperial" style="--a:#5637ff;--b:#ff7adf" aria-label="Imperial"></button>
+      <button class="swatch" type="button" data-color="solar" style="--a:#ff7b28;--b:#fff2a8" aria-label="Solar"></button>
+      <button class="swatch" type="button" data-color="emerald" style="--a:#0ba86a;--b:#9cffd2" aria-label="Emerald"></button>
+      <button class="swatch" type="button" data-color="noir" style="--a:#e2d6bb;--b:#6f87ff" aria-label="Noir"></button>
+    </div>
+  </div>
+
+  <div class="exhibit-label" id="exhibit-label" hidden>YOU</div>
+  <video id="input-video" playsinline></video>
+
+  <script>
+    let scene;
+    let camera;
+    let renderer;
+    let planet;
+    let rings;
+    let starField;
+    let handGroup;
+    let handSkeleton;
+    let handPoints;
+    let hands;
+    let cameraProvider;
+    let lastHandPos = null;
+    let currentHandCenter = new THREE.Vector3(0, 0, 0);
+    let isExploded = false;
+    let gestureRings = false;
+    let explosionFactor = 0;
+    let appStarted = false;
+    let activePlanet = "you";
+    let activeColor = "aurora";
+    let cameraTarget = new THREE.Vector3(0, 0, 12);
+    let lastPalmX = null;
+    let lastTwoHandCenterX = null;
+    let lastSwipeAt = 0;
+    let lastColorAt = 0;
+    let labelTimer = null;
+
+    const planetOrigPos = [];
+    const ringOrigPos = [];
+    const planetRandomDirs = [];
+    const ringRandomDirs = [];
+
+    const colorPresets = {
+      aurora: { planet: 0x0088ff, ring: 0x00ffff, hand: 0x00ddff, glow: "#7ff7ff" },
+      imperial: { planet: 0x7757ff, ring: 0xff7adf, hand: 0xff91ea, glow: "#ff7adf" },
+      solar: { planet: 0xff8a2a, ring: 0xffef9f, hand: 0xffcf6a, glow: "#ffe49a" },
+      emerald: { planet: 0x00c47a, ring: 0x9cffd2, hand: 0x8affc9, glow: "#9cffd2" },
+      noir: { planet: 0xe2d6bb, ring: 0x6f87ff, hand: 0xe9dfc8, glow: "#d8d0ff" }
+    };
+
+    const planetPresets = {
+      you: {
+        name: "YOU",
+        radius: 4,
+        sphereDetail: 86,
+        pointSize: 0.045,
+        ringCount: 15000,
+        ringInner: 4.9,
+        ringOuter: 8.8,
+        ringTilt: Math.PI / 2.35,
+        ringSize: 0.024,
+        ringOpacity: 0.7,
+        wobble: 0.16,
+        rings: true,
+        shape: "head",
+        camera: { x: 0, y: 0.1, z: 10.3 },
+        atmosphere: {
+          a: "rgba(255, 244, 194, 0.22)",
+          b: "rgba(127, 247, 255, 0.22)",
+          c: "rgba(91, 72, 255, 0.22)",
+          d: "rgba(3, 4, 14, 1)",
+          clear: 0x03040e,
+          fog: 0x121226
+        }
+      },
+      vinter: {
+        name: "VINTER",
+        radius: 4.25,
+        sphereDetail: 88,
+        pointSize: 0.047,
+        ringCount: 18000,
+        ringInner: 5.15,
+        ringOuter: 11.4,
+        ringTilt: Math.PI / 2.85,
+        ringSize: 0.029,
+        ringOpacity: 0.82,
+        wobble: 0.42,
+        rings: true,
+        rainbow: true,
+        shape: "quantum",
+        camera: { x: 0, y: 0.05, z: 10.4 },
+        atmosphere: {
+          a: "rgba(255, 65, 209, 0.3)",
+          b: "rgba(33, 255, 240, 0.24)",
+          c: "rgba(91, 54, 255, 0.3)",
+          d: "rgba(2, 1, 18, 1)",
+          clear: 0x030116,
+          fog: 0x100730
+        }
+      },
+      saturn: {
+        name: "Aurelion",
+        radius: 4,
+        sphereDetail: 72,
+        pointSize: 0.04,
+        ringCount: 13000,
+        ringInner: 6.4,
+        ringOuter: 10.2,
+        ringTilt: Math.PI / 3,
+        ringSize: 0.025,
+        ringOpacity: 0.62,
+        wobble: 0.08,
+        rings: true,
+        shape: "sphere",
+        camera: { x: 0, y: 0.08, z: 11.2 },
+        atmosphere: {
+          a: "rgba(34, 100, 180, 0.3)",
+          b: "rgba(65, 220, 255, 0.16)",
+          c: "rgba(5, 35, 60, 0.68)",
+          d: "rgba(1, 5, 17, 1)",
+          clear: 0x020611,
+          fog: 0x041224
+        }
+      },
+      mars: {
+        name: "Vermyra",
+        radius: 3.6,
+        sphereDetail: 66,
+        pointSize: 0.046,
+        ringCount: 6200,
+        ringInner: 4.9,
+        ringOuter: 7,
+        ringTilt: 0.18,
+        ringSize: 0.019,
+        ringOpacity: 0.5,
+        wobble: 0.24,
+        rings: false,
+        shape: "tetra",
+        camera: { x: -0.55, y: -0.06, z: 9.9 },
+        atmosphere: {
+          a: "rgba(155, 38, 13, 0.34)",
+          b: "rgba(255, 140, 72, 0.18)",
+          c: "rgba(72, 15, 7, 0.72)",
+          d: "rgba(9, 3, 1, 1)",
+          clear: 0x080302,
+          fog: 0x1a0804
+        }
+      },
+      neptune: {
+        name: "Neravia",
+        radius: 4.25,
+        sphereDetail: 76,
+        pointSize: 0.038,
+        ringCount: 9500,
+        ringInner: 5.5,
+        ringOuter: 7.6,
+        ringTilt: Math.PI / 2.6,
+        ringSize: 0.021,
+        ringOpacity: 0.42,
+        wobble: 0.14,
+        rings: true,
+        shape: "icosa",
+        camera: { x: 0.45, y: 0.16, z: 10.8 },
+        atmosphere: {
+          a: "rgba(30, 51, 220, 0.35)",
+          b: "rgba(40, 195, 255, 0.19)",
+          c: "rgba(8, 20, 82, 0.72)",
+          d: "rgba(1, 4, 19, 1)",
+          clear: 0x010513,
+          fog: 0x06113d
+        }
+      },
+      venus: {
+        name: "Solenne",
+        radius: 3.85,
+        sphereDetail: 70,
+        pointSize: 0.044,
+        ringCount: 6800,
+        ringInner: 4.9,
+        ringOuter: 6.6,
+        ringTilt: 0.4,
+        ringSize: 0.02,
+        ringOpacity: 0.46,
+        wobble: 0.32,
+        rings: false,
+        shape: "cube",
+        camera: { x: 0.32, y: -0.12, z: 10.1 },
+        atmosphere: {
+          a: "rgba(151, 101, 36, 0.34)",
+          b: "rgba(255, 220, 145, 0.2)",
+          c: "rgba(78, 49, 13, 0.7)",
+          d: "rgba(10, 7, 3, 1)",
+          clear: 0x090604,
+          fog: 0x201506
+        }
+      }
+    };
+
+    const planetOrder = Object.keys(planetPresets);
+    const colorOrder = Object.keys(colorPresets);
+
+    const handConnections = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [0, 9], [9, 10], [10, 11], [11, 12],
+      [0, 13], [13, 14], [14, 15], [15, 16],
+      [0, 17], [17, 18], [18, 19], [19, 20],
+      [5, 9], [9, 13], [13, 17]
+    ];
+
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x020305, 0.025);
+
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1200);
+      camera.position.z = 12;
+      scene.add(camera);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setClearColor(planetPresets[activePlanet].atmosphere.clear, 0);
+      document.body.appendChild(renderer.domElement);
+
+      createStars();
+      createHand();
+      buildPlanet(activePlanet);
+      applyColorPreset(activeColor);
+      applyAtmosphere(activePlanet);
+      updateExhibitLabel(false);
+      scene.add(new THREE.AmbientLight(0xffffff, 1));
+      animate();
+    }
+
+    function createStars() {
+      const starGeo = new THREE.BufferGeometry();
+      const starPositions = new Float32Array(5600 * 3);
+      const starColors = new Float32Array(5600 * 3);
+
+      for (let i = 0; i < 5600; i++) {
+        const i3 = i * 3;
+        starPositions[i3] = (Math.random() - 0.5) * 1100;
+        starPositions[i3 + 1] = (Math.random() - 0.5) * 1100;
+        starPositions[i3 + 2] = (Math.random() - 0.5) * 1100;
+
+        const warmth = Math.random();
+        starColors[i3] = 0.68 + warmth * 0.32;
+        starColors[i3 + 1] = 0.72 + warmth * 0.24;
+        starColors[i3 + 2] = 0.86 + Math.random() * 0.14;
+      }
+
+      starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+      starGeo.setAttribute("color", new THREE.BufferAttribute(starColors, 3));
+      starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.28, vertexColors: true, transparent: true, opacity: 0.86 }));
+      scene.add(starField);
+    }
+
+    function createHand() {
+      handGroup = new THREE.Group();
+      handSkeleton = new THREE.LineSegments(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0x00ddff, transparent: true, opacity: 0.76 })
+      );
+      handPoints = new THREE.Points(
+        new THREE.BufferGeometry(),
+        new THREE.PointsMaterial({ color: 0x00ffff, size: 0.08, transparent: true, opacity: 0.95 })
+      );
+
+      handGroup.add(handSkeleton);
+      handGroup.add(handPoints);
+      handGroup.position.set(0, 0, -10);
+      handGroup.visible = false;
+      camera.add(handGroup);
+    }
+
+    function createQuantumGeometry(preset) {
+      const latSegments = 92;
+      const lonSegments = 148;
+      const positions = new Float32Array(latSegments * lonSegments * 3);
+      let cursor = 0;
+
+      for (let y = 0; y < latSegments; y++) {
+        const v = y / (latSegments - 1);
+        const phi = (v - 0.5) * Math.PI;
+
+        for (let x = 0; x < lonSegments; x++) {
+          const u = x / lonSegments;
+          const theta = u * Math.PI * 2;
+          const pulse =
+            Math.sin(theta * 3 + phi * 5) * 0.2 +
+            Math.cos(theta * 7 - phi * 2) * 0.14 +
+            Math.sin((theta + phi) * 11) * 0.08;
+          const twist = theta + Math.sin(phi * 4) * 0.55 + Math.cos(theta * 2) * 0.08;
+          const radius = preset.radius * (0.86 + pulse);
+          const equatorLift = 1 + Math.cos(phi * 2) * 0.08;
+          const polarShard = 1 + Math.pow(Math.abs(Math.sin(phi * 3)), 3) * 0.28;
+
+          positions[cursor] = Math.cos(twist) * Math.cos(phi) * radius * equatorLift;
+          positions[cursor + 1] = Math.sin(phi) * radius * polarShard + Math.sin(theta * 6) * 0.18;
+          positions[cursor + 2] = Math.sin(twist) * Math.cos(phi) * radius * (1 + Math.sin(theta * 5) * 0.08);
+          cursor += 3;
+        }
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      return geometry;
+    }
+
+    function createHeadGeometry(preset) {
+      const headRows = 86;
+      const headCols = 118;
+      const neckRows = 22;
+      const neckCols = 44;
+      const haloCount = 1600;
+      const positions = [];
+
+      for (let yIndex = 0; yIndex < headRows; yIndex++) {
+        const v = yIndex / (headRows - 1);
+        const yNorm = 1 - v * 2;
+        const skull = Math.sqrt(Math.max(0, 1 - Math.pow(yNorm * 0.86, 2)));
+        const jawTaper = yNorm < -0.38 ? 1 - Math.pow((-0.38 - yNorm) / 0.62, 1.35) * 0.58 : 1;
+        const crownLift = yNorm > 0.38 ? 1 + (yNorm - 0.38) * 0.14 : 1;
+        const cheek = 1 + Math.exp(-Math.pow((yNorm + 0.08) / 0.28, 2)) * 0.08;
+        const baseX = preset.radius * 0.7 * skull * jawTaper * cheek;
+        const baseZ = preset.radius * 0.58 * skull * (0.92 + jawTaper * 0.08);
+        const y = yNorm * preset.radius * 1.08 * crownLift;
+
+        for (let xIndex = 0; xIndex < headCols; xIndex++) {
+          const u = xIndex / headCols;
+          const theta = u * Math.PI * 2;
+          const front = Math.max(0, Math.cos(theta));
+          const templeWave = Math.sin(theta * 2 + yNorm * 3) * 0.045;
+          const nose = front * Math.exp(-Math.pow((yNorm + 0.05) / 0.22, 2)) * preset.radius * 0.18;
+          const chin = front * Math.exp(-Math.pow((yNorm + 0.72) / 0.16, 2)) * preset.radius * 0.08;
+          const brow = front * Math.exp(-Math.pow((yNorm - 0.18) / 0.1, 2)) * preset.radius * 0.05;
+
+          positions.push(
+            Math.sin(theta) * baseX * (1 + templeWave),
+            y + Math.sin(theta * 3) * 0.035,
+            Math.cos(theta) * baseZ + nose + chin + brow
+          );
+        }
+      }
+
+      for (let yIndex = 0; yIndex < neckRows; yIndex++) {
+        const v = yIndex / (neckRows - 1);
+        const y = -preset.radius * (1.12 + v * 0.55);
+        const taper = 1 - v * 0.18;
+
+        for (let xIndex = 0; xIndex < neckCols; xIndex++) {
+          const theta = (xIndex / neckCols) * Math.PI * 2;
+          positions.push(
+            Math.sin(theta) * preset.radius * 0.32 * taper,
+            y,
+            Math.cos(theta) * preset.radius * 0.25 * taper
+          );
+        }
+      }
+
+      for (let i = 0; i < haloCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const side = Math.random() > 0.5 ? 1 : -1;
+        const y = (Math.random() - 0.15) * preset.radius * 1.95;
+        const faceCurve = Math.sqrt(Math.max(0, 1 - Math.pow(y / (preset.radius * 1.35), 2)));
+        const x = side * (preset.radius * (0.72 + faceCurve * 0.18) + Math.random() * 0.34);
+        const z = Math.cos(angle) * preset.radius * 0.18 + Math.random() * 0.18;
+        positions.push(x, y, z);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      return geometry;
+    }
+
+    function createPlanetGeometry(preset) {
+      if (preset.shape === "head") {
+        return createHeadGeometry(preset);
+      }
+
+      if (preset.shape === "quantum") {
+        return createQuantumGeometry(preset);
+      }
+
+      if (preset.shape === "cube") {
+        return new THREE.BoxGeometry(preset.radius * 1.45, preset.radius * 1.45, preset.radius * 1.45, 42, 42, 42);
+      }
+
+      if (preset.shape === "tetra") {
+        return new THREE.TetrahedronGeometry(preset.radius * 1.22, 6);
+      }
+
+      if (preset.shape === "icosa") {
+        return new THREE.IcosahedronGeometry(preset.radius, 5);
+      }
+
+      return new THREE.SphereGeometry(preset.radius, preset.sphereDetail, preset.sphereDetail);
+    }
+
+    function buildPlanet(name) {
+      const preset = planetPresets[name];
+      const color = colorPresets[activeColor];
+
+      planetOrigPos.length = 0;
+      ringOrigPos.length = 0;
+      planetRandomDirs.length = 0;
+      ringRandomDirs.length = 0;
+
+      if (planet) {
+        scene.remove(planet);
+        planet.geometry.dispose();
+        planet.material.dispose();
+      }
+
+      if (rings) {
+        scene.remove(rings);
+        rings.geometry.dispose();
+        rings.material.dispose();
+      }
+
+      const planetGeo = createPlanetGeometry(preset);
+      const planetPositions = planetGeo.attributes.position.array;
+      const hasVertexColors = preset.rainbow || preset.shape === "head";
+      const planetColors = hasVertexColors ? new Float32Array((planetPositions.length / 3) * 3) : null;
+      const tempColor = new THREE.Color();
+
+      for (let i = 0; i < planetPositions.length; i += 3) {
+        const px = planetPositions[i];
+        const py = planetPositions[i + 1];
+        const pz = planetPositions[i + 2];
+        const angle = Math.atan2(pz, px);
+        const latitude = py / preset.radius;
+        const wave = preset.rainbow
+          ? Math.sin(angle * 5 + latitude * 8) * preset.wobble + Math.cos(angle * 9 - latitude * 4) * 0.18
+          : Math.sin(i * 0.017) * preset.wobble;
+        const normal = new THREE.Vector3(px, py, pz).normalize();
+
+        planetPositions[i] += normal.x * wave;
+        planetPositions[i + 1] += preset.rainbow ? normal.y * wave + Math.sin(angle * 6) * 0.11 : Math.cos(i * 0.013) * preset.wobble;
+        planetPositions[i + 2] += normal.z * wave;
+        planetOrigPos.push(planetPositions[i], planetPositions[i + 1], planetPositions[i + 2]);
+        planetRandomDirs.push(
+          (Math.random() - 0.5) * (preset.rainbow ? 4.8 : 3.4),
+          (Math.random() - 0.5) * (preset.rainbow ? 4.8 : 3.4),
+          (Math.random() - 0.5) * (preset.rainbow ? 4.8 : 3.4)
+        );
+
+        if (planetColors) {
+          const colorIndex = i;
+          const hueSeed = preset.shape === "head"
+            ? 0.5 + latitude * 0.16 + Math.max(0, Math.cos(angle)) * 0.08 + Math.sin(i * 0.008) * 0.025
+            : angle / (Math.PI * 2) + 0.5 + latitude * 0.18 + Math.sin(i * 0.003) * 0.05;
+          const hue = ((hueSeed % 1) + 1) % 1;
+          tempColor.setHSL(hue, preset.shape === "head" ? 0.74 : 0.92, preset.shape === "head" ? 0.72 : 0.62);
+          planetColors[colorIndex] = tempColor.r;
+          planetColors[colorIndex + 1] = tempColor.g;
+          planetColors[colorIndex + 2] = tempColor.b;
+        }
+      }
+
+      if (planetColors) {
+        planetGeo.setAttribute("color", new THREE.BufferAttribute(planetColors, 3));
+      }
+
+      planet = new THREE.Points(
+        planetGeo,
+        new THREE.PointsMaterial({
+          color: hasVertexColors ? 0xffffff : color.planet,
+          size: preset.pointSize,
+          transparent: true,
+          opacity: hasVertexColors ? 1 : 0.96,
+          vertexColors: hasVertexColors
+        })
+      );
+      scene.add(planet);
+
+      const ringGeo = new THREE.BufferGeometry();
+      const ringPositions = new Float32Array(preset.ringCount * 3);
+      const ringColors = hasVertexColors ? new Float32Array(preset.ringCount * 3) : null;
+
+      for (let i = 0; i < preset.ringCount; i++) {
+        const radius = preset.ringInner + Math.random() * (preset.ringOuter - preset.ringInner);
+        const angle = Math.random() * Math.PI * 2;
+        const ripple = Math.sin(angle * (preset.rainbow ? 13 : 8) + radius) * (preset.rainbow ? 0.42 : 0.04);
+        const i3 = i * 3;
+        const spiral = preset.rainbow ? Math.sin(radius * 2.2 + angle * 3) * 0.38 : 0;
+        const x = Math.cos(angle + spiral * 0.04) * radius;
+        const y = (Math.random() - 0.5) * (preset.rainbow ? 0.5 : 0.12) + ripple;
+        const z = Math.sin(angle - spiral * 0.04) * radius;
+
+        ringPositions[i3] = x;
+        ringPositions[i3 + 1] = y;
+        ringPositions[i3 + 2] = z;
+        ringOrigPos.push(x, y, z);
+        ringRandomDirs.push(
+          (Math.random() - 0.5) * 2.4,
+          (Math.random() - 0.5) * 2.4,
+          (Math.random() - 0.5) * 2.4
+        );
+
+        if (ringColors) {
+          const hue = preset.shape === "head"
+            ? ((0.5 + Math.sin(angle * 2) * 0.08 + radius * 0.01) % 1 + 1) % 1
+            : ((angle / (Math.PI * 2) + radius * 0.045) % 1 + 1) % 1;
+          tempColor.setHSL(hue, preset.shape === "head" ? 0.82 : 0.95, preset.shape === "head" ? 0.76 : 0.64);
+          ringColors[i3] = tempColor.r;
+          ringColors[i3 + 1] = tempColor.g;
+          ringColors[i3 + 2] = tempColor.b;
+        }
+      }
+
+      ringGeo.setAttribute("position", new THREE.BufferAttribute(ringPositions, 3));
+      if (ringColors) {
+        ringGeo.setAttribute("color", new THREE.BufferAttribute(ringColors, 3));
+      }
+      rings = new THREE.Points(
+        ringGeo,
+        new THREE.PointsMaterial({
+          color: hasVertexColors ? 0xffffff : color.ring,
+          size: preset.ringSize,
+          transparent: true,
+          opacity: preset.rings ? preset.ringOpacity : 0,
+          vertexColors: hasVertexColors
+        })
+      );
+      rings.rotation.x = preset.ringTilt;
+      rings.visible = true;
+      scene.add(rings);
+    }
+
+    function selectPlanet(name, direction = 1) {
+      activePlanet = name;
+      gestureRings = false;
+      isExploded = false;
+      lastHandPos = null;
+      explosionFactor = Math.min(explosionFactor, 2.2);
+
+      document.querySelectorAll("[data-planet]").forEach((item) => {
+        item.classList.toggle("is-active", item.dataset.planet === activePlanet);
+      });
+
+      if (planet && rings) {
+        planet.rotation.y += direction * 0.9;
+        rings.rotation.y += direction * 0.55;
+      }
+
+      buildPlanet(activePlanet);
+      applyColorPreset(activeColor);
+      applyAtmosphere(activePlanet);
+      updateExhibitLabel(true);
+    }
+
+    function selectRelativePlanet(direction) {
+      const currentIndex = planetOrder.indexOf(activePlanet);
+      const nextIndex = (currentIndex + direction + planetOrder.length) % planetOrder.length;
+      selectPlanet(planetOrder[nextIndex], direction);
+    }
+
+    function selectRelativeColor(direction = 1) {
+      const currentIndex = colorOrder.indexOf(activeColor);
+      activeColor = colorOrder[(currentIndex + direction + colorOrder.length) % colorOrder.length];
+      document.querySelectorAll("[data-color]").forEach((item) => {
+        item.classList.toggle("is-active", item.dataset.color === activeColor);
+      });
+      applyColorPreset(activeColor);
+    }
+
+    function applyAtmosphere(name) {
+      const preset = planetPresets[name];
+      const atmosphere = preset.atmosphere;
+      document.documentElement.style.setProperty("--atm-a", atmosphere.a);
+      document.documentElement.style.setProperty("--atm-b", atmosphere.b);
+      document.documentElement.style.setProperty("--atm-c", atmosphere.c);
+      document.documentElement.style.setProperty("--atm-d", atmosphere.d);
+      cameraTarget.set(preset.camera.x, preset.camera.y, preset.camera.z);
+
+      if (renderer) {
+        renderer.setClearColor(atmosphere.clear, 0);
+      }
+
+      if (scene && scene.fog) {
+        scene.fog.color.setHex(atmosphere.fog);
+      }
+    }
+
+    function updateExhibitLabel(shouldFlash) {
+      const label = document.getElementById("exhibit-label");
+      if (!label) {
+        return;
+      }
+
+      label.textContent = planetPresets[activePlanet].name;
+
+      if (!shouldFlash) {
+        return;
+      }
+
+      label.hidden = false;
+      label.classList.remove("is-visible");
+      window.clearTimeout(labelTimer);
+      window.requestAnimationFrame(() => {
+        label.classList.add("is-visible");
+      });
+      labelTimer = window.setTimeout(() => {
+        label.classList.remove("is-visible");
+      }, 1100);
+    }
+
+    function applyColorPreset(name) {
+      const color = colorPresets[name];
+      document.documentElement.style.setProperty("--glow", color.glow);
+      document.documentElement.style.setProperty("--glow-soft", `${color.glow}3d`);
+
+      if (planet) {
+        planet.material.color.setHex((planetPresets[activePlanet].rainbow || planetPresets[activePlanet].shape === "head") ? 0xffffff : color.planet);
+      }
+
+      if (rings) {
+        rings.material.color.setHex((planetPresets[activePlanet].rainbow || planetPresets[activePlanet].shape === "head") ? 0xffffff : color.ring);
+      }
+
+      if (handSkeleton && handPoints) {
+        handSkeleton.material.color.setHex(color.hand);
+        handPoints.material.color.setHex(color.ring);
+      }
+
+    }
+
+    function isHandFist(landmarks) {
+      const tips = [8, 12, 16, 20];
+      const joints = [6, 10, 14, 18];
+      let closedCount = 0;
+
+      for (let i = 0; i < tips.length; i++) {
+        if (landmarks[tips[i]].y > landmarks[joints[i]].y) {
+          closedCount++;
+        }
+      }
+
+      return closedCount >= 3;
+    }
+
+    function isFingerExtended(landmarks, tip, joint) {
+      return landmarks[tip].y < landmarks[joint].y - 0.015;
+    }
+
+    function getHandPose(landmarks) {
+      const indexExtended = isFingerExtended(landmarks, 8, 6);
+      const middleExtended = isFingerExtended(landmarks, 12, 10);
+      const ringExtended = isFingerExtended(landmarks, 16, 14);
+      const pinkyExtended = isFingerExtended(landmarks, 20, 18);
+      const extendedCount = [indexExtended, middleExtended, ringExtended, pinkyExtended].filter(Boolean).length;
+
+      return {
+        isFist: isHandFist(landmarks),
+        isOpenPalm: extendedCount >= 4,
+        isTwoFinger: indexExtended && middleExtended && !ringExtended && !pinkyExtended,
+        isThreeFinger: indexExtended && middleExtended && ringExtended && !pinkyExtended,
+        extendedCount
+      };
+    }
+
+    function processTwoHandSwitch(handLandmarks) {
+      const now = performance.now();
+      const centerX = (handLandmarks[0][9].x + handLandmarks[1][9].x) / 2;
+
+      if (lastTwoHandCenterX === null) {
+        lastTwoHandCenterX = centerX;
+        return;
+      }
+
+      const delta = centerX - lastTwoHandCenterX;
+      lastTwoHandCenterX = THREE.MathUtils.lerp(lastTwoHandCenterX, centerX, 0.5);
+
+      if (Math.abs(delta) > 0.075 && now - lastSwipeAt > 950) {
+        lastSwipeAt = now;
+        selectRelativePlanet(delta > 0 ? -1 : 1);
+      }
+    }
+
+    function processOneHandSwipe(landmarks) {
+      const now = performance.now();
+      const palmX = landmarks[9].x;
+
+      if (lastPalmX === null) {
+        lastPalmX = palmX;
+        return;
+      }
+
+      const delta = palmX - lastPalmX;
+      lastPalmX = THREE.MathUtils.lerp(lastPalmX, palmX, 0.38);
+
+      if (Math.abs(delta) > 0.105 && now - lastSwipeAt > 850) {
+        lastSwipeAt = now;
+        selectRelativePlanet(delta > 0 ? -1 : 1);
+      }
+    }
+
+    function processThreeFingerColor(pose) {
+      const now = performance.now();
+      if (pose.isThreeFinger && now - lastColorAt > 850) {
+        lastColorAt = now;
+        selectRelativeColor(1);
+      }
+    }
+
+    function updateExplosion() {
+      if (!planet || !rings) {
+        return;
+      }
+
+      const planetAttr = planet.geometry.attributes.position;
+      const ringAttr = rings.geometry.attributes.position;
+      const targetFactor = isExploded ? 8 : 0;
+      const preset = planetPresets[activePlanet];
+      const targetRingOpacity = (preset.rings || gestureRings) ? preset.ringOpacity : 0;
+
+      explosionFactor = THREE.MathUtils.lerp(explosionFactor, targetFactor, isExploded ? 0.04 : 0.18);
+      rings.material.opacity = THREE.MathUtils.lerp(rings.material.opacity, targetRingOpacity, 0.08);
+
+      const attractionVector = new THREE.Vector3();
+      if (isExploded) {
+        attractionVector.copy(currentHandCenter);
+        handGroup.localToWorld(attractionVector);
+      }
+
+      for (let i = 0; i < planetAttr.count; i++) {
+        const i3 = i * 3;
+        let x = planetOrigPos[i3] + planetRandomDirs[i3] * explosionFactor;
+        let y = planetOrigPos[i3 + 1] + planetRandomDirs[i3 + 1] * explosionFactor;
+        let z = planetOrigPos[i3 + 2] + planetRandomDirs[i3 + 2] * explosionFactor;
+
+        if (isExploded) {
+          x = THREE.MathUtils.lerp(x, attractionVector.x, 0.08);
+          y = THREE.MathUtils.lerp(y, attractionVector.y, 0.08);
+          z = THREE.MathUtils.lerp(z, attractionVector.z, 0.08);
+        }
+
+        planetAttr.array[i3] = x;
+        planetAttr.array[i3 + 1] = y;
+        planetAttr.array[i3 + 2] = z;
+      }
+      planetAttr.needsUpdate = true;
+
+      for (let i = 0; i < ringAttr.count; i++) {
+        const i3 = i * 3;
+        let x = ringOrigPos[i3] + ringRandomDirs[i3] * explosionFactor;
+        let y = ringOrigPos[i3 + 1] + ringRandomDirs[i3 + 1] * explosionFactor;
+        let z = ringOrigPos[i3 + 2] + ringRandomDirs[i3 + 2] * explosionFactor;
+
+        if (isExploded) {
+          x = THREE.MathUtils.lerp(x, attractionVector.x, 0.06);
+          y = THREE.MathUtils.lerp(y, attractionVector.y, 0.06);
+          z = THREE.MathUtils.lerp(z, attractionVector.z, 0.06);
+        }
+
+        ringAttr.array[i3] = x;
+        ringAttr.array[i3 + 1] = y;
+        ringAttr.array[i3 + 2] = z;
+      }
+      ringAttr.needsUpdate = true;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      updateExplosion();
+      camera.position.lerp(cameraTarget, 0.035);
+
+      if (!isExploded && !lastHandPos && planet && rings) {
+        planet.rotation.y += 0.0022;
+        planet.rotation.x += 0.00035;
+        rings.rotation.z += 0.001;
+        starField.rotation.y += 0.00008;
+      }
+
+      if (gestureRings && rings) {
+        rings.rotation.y += 0.012;
+        rings.rotation.x += 0.004;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function updateHandOverlay(landmarks) {
+      const positions = [];
+      const linePositions = [];
+
+      currentHandCenter.set(
+        ((1 - landmarks[9].x) - 0.5) * 15,
+        -(landmarks[9].y - 0.5) * 10,
+        0
+      );
+
+      landmarks.forEach((landmark) => {
+        positions.push(
+          ((1 - landmark.x) - 0.5) * 15,
+          -(landmark.y - 0.5) * 10,
+          0
+        );
+      });
+
+      handConnections.forEach(([start, end]) => {
+        linePositions.push(positions[start * 3], positions[start * 3 + 1], positions[start * 3 + 2]);
+        linePositions.push(positions[end * 3], positions[end * 3 + 1], positions[end * 3 + 2]);
+      });
+
+      handPoints.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      handSkeleton.geometry.setAttribute("position", new THREE.Float32BufferAttribute(linePositions, 3));
+    }
+
+    async function setupHands() {
+      const videoElement = document.getElementById("input-video");
+
+      hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.7,
+        minTrackingConfidence: 0.7
+      });
+
+      hands.onResults((results) => {
+        if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+          handGroup.visible = false;
+          lastHandPos = null;
+          lastPalmX = null;
+          lastTwoHandCenterX = null;
+          isExploded = false;
+          gestureRings = false;
+          return;
+        }
+
+        const handLandmarks = results.multiHandLandmarks;
+        const landmarks = handLandmarks[0];
+        const indexTip = landmarks[8];
+        const pose = getHandPose(landmarks);
+
+        updateHandOverlay(landmarks);
+        if (handLandmarks.length >= 2) {
+          processTwoHandSwitch(handLandmarks);
+          lastPalmX = null;
+        } else {
+          lastTwoHandCenterX = null;
+          processOneHandSwipe(landmarks);
+        }
+        processThreeFingerColor(pose);
+        gestureRings = pose.isTwoFinger;
+
+        if (pose.isFist) {
+          isExploded = false;
+
+          if (lastHandPos) {
+            const dx = (1 - indexTip.x) - (1 - lastHandPos.x);
+            const dy = indexTip.y - lastHandPos.y;
+            planet.rotation.y += dx * 7;
+            planet.rotation.x += dy * 7;
+            rings.rotation.y += dx * 7;
+            rings.rotation.x += dy * 7;
+          }
+
+          lastHandPos = indexTip;
+        } else if (pose.isOpenPalm) {
+          isExploded = true;
+          lastHandPos = null;
+        } else if (pose.isTwoFinger) {
+          isExploded = false;
+          lastHandPos = null;
+        } else {
+          isExploded = false;
+          lastHandPos = null;
+        }
+
+        handGroup.visible = true;
+      });
+
+      if (typeof Camera !== "undefined") {
+        cameraProvider = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480
+        });
+
+        await cameraProvider.start();
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      videoElement.srcObject = stream;
+      videoElement.onloadedmetadata = () => {
+        videoElement.play();
+        const processFrame = async () => {
+          await hands.send({ image: videoElement });
+          requestAnimationFrame(processFrame);
+        };
+        processFrame();
+      };
+    }
+
+    function startExperience() {
+      if (appStarted) {
+        return;
+      }
+
+      appStarted = true;
+      document.getElementById("intro").classList.add("is-hidden");
+      document.getElementById("controls").hidden = false;
+      document.getElementById("exhibit-label").hidden = false;
+      updateExhibitLabel(true);
+      setupHands().catch(() => {
+        handGroup.visible = false;
+        isExploded = false;
+      });
+    }
+
+    function wireControls() {
+      document.querySelectorAll("[data-planet]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const oldIndex = planetOrder.indexOf(activePlanet);
+          const nextIndex = planetOrder.indexOf(button.dataset.planet);
+          selectPlanet(button.dataset.planet, nextIndex >= oldIndex ? 1 : -1);
+        });
+      });
+
+      document.querySelectorAll("[data-color]").forEach((button) => {
+        button.addEventListener("click", () => {
+          activeColor = button.dataset.color;
+          document.querySelectorAll("[data-color]").forEach((item) => item.classList.toggle("is-active", item === button));
+          applyColorPreset(activeColor);
+        });
+      });
+
+      const intro = document.getElementById("intro");
+      intro.addEventListener("click", startExperience);
+      intro.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          startExperience();
+        }
+      });
+    }
+
+    window.addEventListener("resize", () => {
+      if (!camera || !renderer) {
+        return;
+      }
+
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener("load", () => {
+      initThree();
+      wireControls();
+    });
+  </script>
+</body>
+</html>
